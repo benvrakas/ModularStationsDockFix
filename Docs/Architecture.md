@@ -35,6 +35,19 @@ after a train station's load event, on the server:
    `CancelDockingSequence`; when they finish, their notice reaches a station with no locomotive, which ignores it. The
    train is never told to undock, because it may be docked correctly at another station.
 
+4. After a re-dock (rule 2), on the next tick, once every object has run its load step: each platform still in the
+   station's list whose docking sequence isn't running (neither `mDockingSequenceTimerHandle` nor
+   `mIdleUpdateTimerHandle` active) has its part of the dock finished (`FinishIdlePlatforms`). A platform reporting to
+   this station gets `FinishDockingSequence`, which tells the station; any other gets
+   `NotifyPlatformDockingComplete` directly. When the last one is done the station finishes the dock and the train goes
+   on. Since 1.0.1.
+
+   Why: a platform restarts its sequence in its own load step only if it was saved mid-dock (`mSavedDockingStatus`
+   not None, with a docked vehicle and a master station). A station that had held a stale lock through earlier loads
+   kept platforms in its list that had long finished. Re-docking the train at such a station made a dock that could
+   never end. On the IB server on 2026-12-07, 15 of 22 re-docked trains stood docked for the whole 12 h after the load,
+   and other trains queued behind several of them. The train leaves with whatever those platforms didn't move.
+
 Rule 3 frees the stations already blocked in a save. If a train that stands at its station were ever judged to stand
 elsewhere, it would stop with its station freed and dock again through the normal path.
 

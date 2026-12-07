@@ -1,8 +1,8 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "1.0.0",
-	"SemVersion": "1.0.0",
+	"VersionName": "1.0.1",
+	"SemVersion": "1.0.1",
 	"GameVersion": ">=520140",
 	"FriendlyName": "Modular Stations Dock Fix",
 	"Description": "Stops Modular Stations' left-hand train stations from staying blocked after a save loads. The station forgot its docked train, so no train could dock there again: this mod re-docks the train standing at the station, or frees a station whose train stands elsewhere. Only the server needs it.",

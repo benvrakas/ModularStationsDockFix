@@ -2,6 +2,9 @@
 
 #include "Buildables/FGBuildableRailroadStation.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
+#include "Buildables/FGBuildableTrainPlatform.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "FGLocomotive.h"
 #include "FGSaveInterface.h"
 #include "FGTrain.h"
@@ -69,6 +72,18 @@ void FMSDFDockFix::AfterStationLoad(AFGBuildableRailroadStation* Station, int32 
 		Station->AFGBuildableRailroadStation::PostLoadGame_Implementation(SaveVersion, GameVersion);
 		UE_LOG(LogModularStationsDockFix, Log, TEXT("Station %s: re-docked %s, which stands at it (%d platforms waiting)"),
 			*StationName(Station), *TrainName(Train, Locomotive), Station->mDockedPlatformList.Num());
+		// Platforms restart their own docking sequence in their load step; checked once every object has loaded.
+		if (UWorld* World = Station->GetWorld())
+		{
+			TWeakObjectPtr<AFGBuildableRailroadStation> Weak(Station);
+			World->GetTimerManager().SetTimerForNextTick([Weak]()
+			{
+				if (AFGBuildableRailroadStation* Loaded = Weak.Get())
+				{
+					FinishIdlePlatforms(Loaded);
+				}
+			});
+		}
 		return;
 	}
 	const TArray<TObjectPtr<AFGBuildableTrainPlatform>> Platforms = Station->mDockedPlatformList;
@@ -85,4 +100,41 @@ void FMSDFDockFix::AfterStationLoad(AFGBuildableRailroadStation* Station, int32 
 	}
 	UE_LOG(LogModularStationsDockFix, Warning, TEXT("Station %s: released its dock of %s, which stands elsewhere (%d platforms cancelled)"),
 		*StationName(Station), *TrainName(IsValid(Train) ? Train : nullptr, Locomotive), Cancelled);
+}
+
+void FMSDFDockFix::FinishIdlePlatforms(AFGBuildableRailroadStation* Station)
+{
+	UWorld* World = Station->GetWorld();
+	if (!World || !IsValid(Station->mDockingLocomotive))
+	{
+		return;
+	}
+	FTimerManager& Timers = World->GetTimerManager();
+	const TArray<TObjectPtr<AFGBuildableTrainPlatform>> Platforms = Station->mDockedPlatformList;
+	int32 Finished = 0;
+	for (AFGBuildableTrainPlatform* Platform : Platforms)
+	{
+		if (!IsValid(Platform) || Platform == Station)
+		{
+			continue;
+		}
+		if (Timers.IsTimerActive(Platform->mDockingSequenceTimerHandle) || Timers.IsTimerActive(Platform->mIdleUpdateTimerHandle))
+		{
+			continue;
+		}
+		if (Platform->mStationDockingMaster == Station)
+		{
+			Platform->FinishDockingSequence();
+		}
+		else
+		{
+			Station->NotifyPlatformDockingComplete(Platform);
+		}
+		++Finished;
+	}
+	if (Finished > 0)
+	{
+		UE_LOG(LogModularStationsDockFix, Warning, TEXT("Station %s: %d of %d waiting platforms had no docking sequence running; their part of the dock is finished (%d still waiting)"),
+			*StationName(Station), Finished, Platforms.Num(), Station->mDockedPlatformList.Num());
+	}
 }
